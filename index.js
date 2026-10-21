@@ -6,8 +6,8 @@ module.exports = (res, cb) => {
     ended: false
   }
 
-  res.write = function (content) {
-    accumulate(parent, content)
+  res.write = function (content, encoding) {
+    accumulate(parent, content, encoding)
     return parent.write.apply(res, arguments)
   }
 
@@ -15,7 +15,7 @@ module.exports = (res, cb) => {
     if (!parent.ended) {
       parent.ended = true
 
-      accumulate(parent, content)
+      accumulate(parent, content, encoding)
       const headers = res.getHeaders()
       const payload = map(res.statusCode, headers, parent.content, encoding)
 
@@ -37,11 +37,20 @@ function map (status, headers, data, encoding) {
   }
 }
 
-function accumulate (parent, content) {
-  if (content) {
-    if (typeof content === 'string') {
-      parent.content = (parent.content || '') + content
-    } else if (Buffer.isBuffer(content)) {
+function accumulate (parent, content, encoding) {
+  if (content && typeof content !== 'function') {
+    if (typeof encoding !== 'string' || !Buffer.isEncoding(encoding)) {
+      encoding = 'utf8'
+    }
+    const isUtf8 = ['utf8', 'utf-8'].includes(encoding.toLowerCase())
+
+    if (typeof content === 'string' && isUtf8 && isText(parent.content)) {
+      parent.content = (parent.content || '').toString() + content
+    } else if (typeof content === 'string' || content instanceof Uint8Array) {
+      content = typeof content === 'string'
+        ? Buffer.from(content, encoding)
+        : Buffer.from(content.buffer, content.byteOffset, content.byteLength)
+
       let oldContent = parent.content
 
       if (typeof oldContent === 'string') {
@@ -55,4 +64,9 @@ function accumulate (parent, content) {
       parent.content = content
     }
   }
+}
+
+function isText (content) {
+  // buffers are only decoded to string when the conversion is lossless
+  return !Buffer.isBuffer(content) || Buffer.from(content.toString()).equals(content)
 }
