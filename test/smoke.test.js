@@ -1,4 +1,4 @@
-/* global describe, it, beforeEach */
+const { describe, it, beforeEach } = require('node:test')
 
 const onFinished = require('../index')
 const expect = require('chai').expect
@@ -7,7 +7,7 @@ describe('on-http-end', () => {
   let data
   let res
 
-  beforeEach((done) => {
+  beforeEach((t, done) => {
     data = ''
     res = {
       statusCode: 200,
@@ -25,7 +25,7 @@ describe('on-http-end', () => {
     done()
   })
 
-  it('should accumulate string content', function (done) {
+  it('should accumulate string content', function (t, done) {
     onFinished(res, (payload) => {
       expect(payload.data).to.equal('hello world')
       expect(data).to.equal('hello world')
@@ -39,29 +39,22 @@ describe('on-http-end', () => {
     res.end('world')
   })
 
-  it('should support multiple callback registrations', function (done) {
-    onFinished(res, (payload) => {
-      expect(payload.data).to.equal('hello world')
-      expect(data).to.equal('hello world')
-    })
-    onFinished(res, (payload) => {
-      expect(payload.data).to.equal('hello world')
-      expect(data).to.equal('hello world')
-    })
-    onFinished(res, (payload) => {
-      expect(payload.data).to.equal('hello world')
-      expect(data).to.equal('hello world')
-      done()
-    })
+  it('should support multiple callback registrations', async () => {
+    const finished = [1, 2, 3].map(() => new Promise(resolve => onFinished(res, resolve)))
 
     res.write(undefined)
     res.write('h')
     res.write(Buffer.from('ello'))
     res.write(' ')
     res.end('world')
+
+    for (const payload of await Promise.all(finished)) {
+      expect(payload.data).to.equal('hello world')
+    }
+    expect(data).to.equal('hello world')
   })
 
-  it('should accumulate content and encoding', function (done) {
+  it('should accumulate content and encoding', function (t, done) {
     onFinished(res, (payload) => {
       expect(payload.encoding).to.equal('utf-8')
       done()
@@ -70,7 +63,7 @@ describe('on-http-end', () => {
     res.end('Hello', 'utf-8')
   })
 
-  it('should accumulate non-string content', function (done) {
+  it('should accumulate non-string content', function (t, done) {
     onFinished(res, (payload) => {
       expect(payload.data).to.equal(true)
       done()
@@ -82,7 +75,7 @@ describe('on-http-end', () => {
     res.end(true)
   })
 
-  it('should accumulate buffer content', function (done) {
+  it('should accumulate buffer content', function (t, done) {
     onFinished(res, (payload) => {
       expect(payload.data.toString()).to.equal(Buffer.from('Hello World!').toString())
       done()
